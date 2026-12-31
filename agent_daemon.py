@@ -1,7 +1,7 @@
 import queue
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from config_store import (
@@ -28,6 +28,14 @@ _START_LOCK = threading.Lock()
 _VIDEO_LOCK = threading.Lock()
 _LAST_HEARTBEAT = ""
 _CURRENT_ACTIVITY = "Idle & watching channels"
+
+
+def _local_now() -> datetime:
+    try:
+        offset_h = float(get_setting("timezone_offset_hours", "5"))
+    except ValueError:
+        offset_h = 5.0
+    return datetime.now(timezone.utc) + timedelta(hours=offset_h)
 
 
 def get_daemon_runtime() -> dict:
@@ -57,12 +65,24 @@ def upload_video_by_id(video_id: int, to_instagram: bool = True, to_facebook: bo
 
     if to_instagram:
         ig_res = upload_instagram_reel(video["filename"], caption)
-        update_video_upload_status(video_id, "instagram", ig_res.get("status", "failed"), ig_res.get("remote_id", ""))
+        update_video_upload_status(
+            video_id,
+            "instagram",
+            ig_res.get("status", "failed"),
+            ig_res.get("remote_id", ""),
+            ig_res.get("error", "") or ig_res.get("remote_id", ""),
+        )
         results["instagram"] = ig_res
 
     if to_facebook:
         fb_res = upload_facebook_video(video["filename"], title, caption)
-        update_video_upload_status(video_id, "facebook", fb_res.get("status", "failed"), fb_res.get("remote_id", ""))
+        update_video_upload_status(
+            video_id,
+            "facebook",
+            fb_res.get("status", "failed"),
+            fb_res.get("remote_id", ""),
+            fb_res.get("error", "") or fb_res.get("remote_id", ""),
+        )
         results["facebook"] = fb_res
 
     return {"ok": True, "video_id": video_id, "results": results}
@@ -202,6 +222,15 @@ TOOL_DECLARATIONS = [
         },
     },
     {
+        "name": "update_business_knowledge",
+        "description": "Update verified business info, services, prices, timings, phone numbers, and FAQ for customer replies.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {"knowledge": {"type": "STRING"}},
+            "required": ["knowledge"],
+        },
+    },
+    {
         "name": "configure_daily_video",
         "description": "Configure automatic daily video generation and auto-uploading schedule.",
         "parameters": {
@@ -276,6 +305,13 @@ def _execute_agent_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
             set_setting("master_instructions", inst)
             add_log("INFO", "control", "Updated master instructions", inst[:200])
         return {"ok": True, "master_instructions": get_setting("master_instructions")}
+
+    if name == "update_business_knowledge":
+        kb = str(args.get("knowledge", "")).strip()
+        if kb:
+            set_setting("business_knowledge", kb)
+            add_log("INFO", "control", "Updated business knowledge", kb[:200])
+        return {"ok": True, "business_knowledge": get_setting("business_knowledge")}
 
     if name == "configure_daily_video":
         if "enabled" in args:
@@ -362,20 +398,20 @@ def _check_daily_video_schedule() -> None:
     if get_setting("daily_video_enabled") != "1":
         return
 
-    now = datetime.now()
+    now = _local_now()
     today_str = now.strftime("%Y-%m-%d")
     if get_setting("last_daily_video_date") == today_str:
         return
 
-    target_hhmm = get_setting("daily_video_time", "18:00").strip()
+    target_hhmm = get_setting("daily_video_time", "10:00").strip()
     try:
         target_h, target_m = [int(x) for x in target_hhmm.split(":", 1)]
     except Exception:
-        target_h, target_m = 18, 0
+        target_h, target_m = 10, 0
 
     if (now.hour, now.minute) >= (target_h, target_m):
         set_setting("last_daily_video_date", today_str)
-        add_log("INFO", "scheduler", f"Daily video schedule triggered ({target_hhmm})")
+        add_log("INFO", "scheduler", f"Daily video schedule triggered ({target_hhmm} local)")
         try:
             create_and_maybe_upload_video(upload_now=True)
         except Exception as exc:
@@ -388,7 +424,7 @@ def _daemon_loop() -> None:
     tick = 0
     while not _SHUTDOWN.is_set():
         try:
-            _LAST_HEARTBEAT = datetime.now().isoformat(timespec="seconds")
+            _LAST_HEARTBEAT = _local_now().strftime("%Y-%m-%d %H:%M:%S")
             running = get_setting("agent_running") == "1"
             _CURRENT_ACTIVITY = "Running 24/7 autonomous loop" if running else "Paused by owner (waiting to resume)"
             _drain_event_queue()
