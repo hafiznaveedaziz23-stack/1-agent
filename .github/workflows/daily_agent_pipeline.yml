@@ -1,0 +1,167 @@
+name: Daily 10 AM AI Agent Pipeline
+
+on:
+  push:
+    branches: [ "main" ]
+  schedule:
+    # Runs daily at 10:00 AM PKT (Asia/Karachi, UTC+5) = 05:00 UTC
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+    inputs:
+      run_daily_video:
+        description: "Generate & auto-upload daily video if not done today"
+        required: false
+        default: "true"
+        type: choice
+        options:
+          - "true"
+          - "false"
+      custom_instruction:
+        description: "Optional instruction to send to the live 24/7 AI agent"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  agent-pipeline:
+    runs-on: ubuntu-latest
+    env:
+      AGENT_LIVE_URL: ${{ vars.AGENT_LIVE_URL || 'https://king-ai-agent-production.up.railway.app' }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Compile Check & Core Smoke Tests
+        run: |
+          python -m py_compile app.py agent_daemon.py config_store.py gemini_brain.py social_connectors.py video_studio.py
+          python - << 'EOF'
+          import imageio_ffmpeg
+          from fastapi.routing import APIRoute
+          import app as app_mod
+          from social_connectors import extract_meta_events
+
+          ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+          assert ffmpeg_exe, "ffmpeg binary missing"
+
+          routes = {r.path for r in app_mod.app.routes if isinstance(r, APIRoute)}
+          for required in ("/", "/health", "/api/status", "/api/instruct", "/api/video/generate", "/webhook/meta"):
+              assert required in routes, f"Missing route: {required}"
+
+          wa_sample = {
+              "object": "whatsapp_business_account",
+              "entry": [{"changes": [{"field": "messages", "value": {
+                  "contacts": [{"wa_id": "923001234567", "profile": {"name": "Test"}}],
+                  "messages": [{"from": "923001234567", "id": "wamid.ci1", "type": "text", "text": {"body": "Salam"}}]
+              }}]}]
+          }
+          events = extract_meta_events(wa_sample)
+          assert len(events) == 1 and events[0]["platform"] == "whatsapp"
+          print("CI smoke checks passed cleanly.")
+          EOF
+
+      - name: Live 24/7 Agent Health & Daily 10 AM Update
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RUN_DAILY_VIDEO: ${{ inputs.run_daily_video || 'true' }}
+          CUSTOM_INSTRUCTION: ${{ inputs.custom_instruction || '' }}
+        run: |
+          python - << 'EOF'
+          import datetime
+          import os
+          import time
+          import requests
+
+          base = os.environ["AGENT_LIVE_URL"].rstrip("/")
+          event_name = os.environ["EVENT_NAME"]
+          run_daily_video = os.environ.get("RUN_DAILY_VIDEO", "true") == "true"
+          custom_inst = os.environ.get("CUSTOM_INSTRUCTION", "").strip()
+
+          h_json = None
+          for attempt in range(4):
+              try:
+                  health = requests.get(f"{base}/health", timeout=25)
+                  health.raise_for_status()
+                  h_json = health.json()
+                  break
+              except Exception as exc:
+                  if attempt == 3:
+                      raise
+                  print(f"Health retry {attempt + 1}: {exc}")
+                  time.sleep(5)
+          print("Live Health:", h_json)
+          assert h_json.get("ok") is True, f"Unhealthy server: {h_json}"
+
+          status_resp = requests.get(f"{base}/api/status", timeout=25)
+          status_resp.raise_for_status()
+          status_data = status_resp.json()
+
+          today_utc = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+          today_pkt = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=5)).strftime("%Y-%m-%d")
+
+          videos = status_data.get("videos") or []
+          created_today = any(
+              (v.get("created_at") or "").startswith(today_utc) or (v.get("created_at") or "").startswith(today_pkt)
+              for v in videos
+          )
+
+          video_action = "Skipped (push CI check only)"
+          if event_name in ("schedule", "workflow_dispatch") and run_daily_video:
+              if created_today and event_name == "schedule":
+                  video_action = "Already generated today"
+              else:
+                  topic = (status_data.get("settings") or {}).get("video_topic_niche") or "AI Automation & Daily Growth Tips"
+                  vr = requests.post(
+                      f"{base}/api/video/generate",
+                      json={"topic": topic, "upload_now": True},
+                      timeout=120,
+                  )
+                  vr.raise_for_status()
+                  v_json = vr.json()
+                  video_action = f"Generated `{v_json.get('filename')}` ({v_json.get('duration_sec')}s)"
+
+          inst_action = "None"
+          if custom_inst:
+              ir = requests.post(f"{base}/api/instruct", json={"instruction": custom_inst}, timeout=45)
+              ir.raise_for_status()
+              inst_action = f"Executed tools: {ir.json().get('tools_used')}"
+
+          # Refresh status after updates
+          latest_status = requests.get(f"{base}/api/status", timeout=25).json()
+          rt = latest_status.get("runtime") or {}
+          creds = latest_status.get("credentials") or {}
+
+          summary_lines = [
+              "## 🤖 King 24/7 AI Agent — Daily 10 AM Pipeline Report",
+              "",
+              f"- **Trigger:** `{event_name}`",
+              f"- **Live Server:** {base}",
+              f"- **Agent Running:** `{rt.get('agent_running')}` (`{rt.get('current_activity')}`)",
+              f"- **Last Heartbeat:** `{rt.get('last_heartbeat')}`",
+              f"- **Daily Video Action:** {video_action}",
+              f"- **Custom Instruction:** {inst_action}",
+              f"- **Messages Logged:** `{len(latest_status.get('messages') or [])}`",
+              f"- **Videos Stored:** `{len(latest_status.get('videos') or [])}`",
+              f"- **Credentials:** Gemini=`{creds.get('gemini_configured')}`, WhatsApp=`{creds.get('whatsapp_configured')}`, Facebook=`{creds.get('facebook_configured')}`, Instagram=`{creds.get('instagram_configured')}`",
+              "",
+          ]
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as fh:
+                  fh.write("\n".join(summary_lines) + "\n")
+          print("\n".join(summary_lines))
+          EOF
