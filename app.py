@@ -8,6 +8,7 @@ from typing import Optional
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 
@@ -45,6 +46,14 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="King 24/7 AI Social & Video Automation Agent", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 class ToggleRequest(BaseModel):
@@ -94,10 +103,11 @@ class SettingsUpdateRequest(BaseModel):
 
 @app.get("/", response_class=HTMLResponse)
 def serve_dashboard():
-    html_file = BASE_DIR / "dashboard.html"
-    if not html_file.exists():
-        return HTMLResponse("<h1>dashboard.html not found</h1>", status_code=404)
-    return HTMLResponse(html_file.read_text(encoding="utf-8"))
+    for name in ("index.html", "dashboard.html"):
+        html_file = BASE_DIR / name
+        if html_file.exists():
+            return HTMLResponse(html_file.read_text(encoding="utf-8"))
+    return HTMLResponse("<h1>index.html not found</h1>", status_code=404)
 
 
 @app.get("/health")
