@@ -6,13 +6,15 @@ from datetime import datetime
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
-ENV_FILE = BASE_DIR / ".env"
-DB_FILE = BASE_DIR / "agent_state.db"
+DATA_DIR = Path(os.environ.get("AGENT_DATA_DIR") or str(BASE_DIR)).resolve()
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+ENV_FILE = DATA_DIR / ".env"
+DB_FILE = DATA_DIR / "agent_state.db"
 
 _DB_LOCK = threading.Lock()
 
 
-def load_dotenv_file(path: Path = ENV_FILE) -> None:
+def load_dotenv_file(path: Path) -> None:
     """Load key=value pairs from .env into os.environ without external dependencies."""
     if not path.exists():
         return
@@ -23,11 +25,13 @@ def load_dotenv_file(path: Path = ENV_FILE) -> None:
         key, val = line.split("=", 1)
         key = key.strip()
         val = val.strip().strip('"').strip("'")
-        if key and key not in os.environ:
+        if key and (key not in os.environ or not os.environ[key].strip()):
             os.environ[key] = val
 
 
-load_dotenv_file()
+load_dotenv_file(ENV_FILE)
+if BASE_DIR / ".env" != ENV_FILE:
+    load_dotenv_file(BASE_DIR / ".env")
 
 
 def get_env(key: str, default: str = "") -> str:
@@ -43,12 +47,19 @@ DEFAULT_SETTINGS = {
         "Keep replies concise, accurate, and helpful. Never invent prices or fake promises. "
         "Manage daily short videos automatically and upload them when social credentials are configured."
     ),
+    "business_knowledge": (
+        "Business Name: King AI Services\n"
+        "Working Hours: 24/7 Automated Support\n"
+        "Services: AI Automation, Social Media Management & Daily Reels Creation\n"
+        "Contact Note: Share customer queries politely and collect name/phone if human follow-up is needed."
+    ),
     "auto_reply_whatsapp": "1",
     "auto_reply_facebook": "1",
     "auto_reply_instagram": "1",
     "auto_reply_comments": "1",
     "daily_video_enabled": "1",
-    "daily_video_time": "18:00",
+    "daily_video_time": "10:00",
+    "timezone_offset_hours": "5",
     "video_topic_niche": "AI tips, daily motivation, smart digital business & productivity hacks",
     "video_language": "en",
     "video_voice": "en-US-AndrewNeural",
@@ -115,8 +126,10 @@ def init_db() -> None:
                     duration_sec REAL DEFAULT 0,
                     ig_status TEXT DEFAULT 'pending',
                     ig_media_id TEXT DEFAULT '',
+                    ig_detail TEXT DEFAULT '',
                     fb_status TEXT DEFAULT 'pending',
                     fb_video_id TEXT DEFAULT '',
+                    fb_detail TEXT DEFAULT '',
                     created_at TEXT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS logs (
@@ -136,6 +149,11 @@ def init_db() -> None:
                 );
                 """
             )
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(videos)").fetchall()}
+            if "ig_detail" not in cols:
+                conn.execute("ALTER TABLE videos ADD COLUMN ig_detail TEXT DEFAULT ''")
+            if "fb_detail" not in cols:
+                conn.execute("ALTER TABLE videos ADD COLUMN fb_detail TEXT DEFAULT ''")
             now = datetime.now().isoformat(timespec="seconds")
             for k, v in DEFAULT_SETTINGS.items():
                 env_override = get_env(k.upper())
@@ -315,15 +333,16 @@ def save_video_record(
             conn.close()
 
 
-def update_video_upload_status(video_id: int, platform: str, status: str, remote_id: str = "") -> None:
+def update_video_upload_status(video_id: int, platform: str, status: str, remote_id: str = "", detail: str = "") -> None:
     col_status = "ig_status" if platform == "instagram" else "fb_status"
     col_id = "ig_media_id" if platform == "instagram" else "fb_video_id"
+    col_detail = "ig_detail" if platform == "instagram" else "fb_detail"
     with _DB_LOCK:
         conn = _connect()
         try:
             conn.execute(
-                f"UPDATE videos SET {col_status} = ?, {col_id} = ? WHERE id = ?",
-                (status, remote_id, video_id),
+                f"UPDATE videos SET {col_status} = ?, {col_id} = ?, {col_detail} = ? WHERE id = ?",
+                (status, remote_id, (detail or "")[:400], video_id),
             )
             conn.commit()
         finally:
