@@ -24,6 +24,7 @@ from agent_daemon import (
 )
 from config_store import (
     BASE_DIR,
+    DATA_DIR,
     add_log,
     get_all_settings,
     get_credential_status,
@@ -35,7 +36,7 @@ from config_store import (
     set_setting,
     update_env_secrets,
 )
-from social_connectors import extract_meta_events, verify_meta_signature
+from social_connectors import extract_meta_events, test_meta_connections, verify_meta_signature
 
 
 @asynccontextmanager
@@ -85,12 +86,14 @@ class UploadVideoRequest(BaseModel):
 class SettingsUpdateRequest(BaseModel):
     agent_name: Optional[str] = None
     master_instructions: Optional[str] = None
+    business_knowledge: Optional[str] = None
     auto_reply_whatsapp: Optional[bool] = None
     auto_reply_facebook: Optional[bool] = None
     auto_reply_instagram: Optional[bool] = None
     auto_reply_comments: Optional[bool] = None
     daily_video_enabled: Optional[bool] = None
     daily_video_time: Optional[str] = None
+    timezone_offset_hours: Optional[str] = None
     video_topic_niche: Optional[str] = None
     video_language: Optional[str] = None
     video_voice: Optional[str] = None
@@ -189,7 +192,9 @@ def api_update_settings(body: SettingsUpdateRequest):
     str_fields = [
         "agent_name",
         "master_instructions",
+        "business_knowledge",
         "daily_video_time",
+        "timezone_offset_hours",
         "video_topic_niche",
         "video_language",
         "video_voice",
@@ -214,11 +219,20 @@ def api_update_settings(body: SettingsUpdateRequest):
     return {"ok": True, "settings": get_all_settings(), "credentials": get_credential_status()}
 
 
+@app.post("/api/test-connections")
+def api_test_connections():
+    results = test_meta_connections()
+    add_log("INFO", "connections", "Tested live API connections", str(results))
+    return {"ok": True, "results": results}
+
+
 @app.get("/media/{filename}")
 def serve_media(filename: str):
     if "/" in filename or "\\" in filename or ".." in filename or not filename.endswith(".mp4"):
         raise HTTPException(status_code=400, detail="Invalid media filename")
-    path: Path = BASE_DIR / filename
+    path: Path = DATA_DIR / filename
+    if not path.exists():
+        path = BASE_DIR / filename
     if not path.exists():
         raise HTTPException(status_code=404, detail="Media file not found")
     return FileResponse(path, media_type="video/mp4", filename=filename)
