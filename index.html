@@ -141,13 +141,15 @@
 
         <label>Current Master Instructions (Saved Permanently)</label>
         <textarea id="masterInstructions"></textarea>
+        <label>Business Info, Prices & FAQ (AI uses this so it never guesses wrong prices)</label>
+        <textarea id="businessKnowledge" placeholder="Business Name, Services, Prices, Timings, Contact Number..."></textarea>
         <div class="checks">
           <label class="check-item"><input type="checkbox" id="chkWA" /> WhatsApp Auto-Reply</label>
           <label class="check-item"><input type="checkbox" id="chkFB" /> Facebook Auto-Reply</label>
           <label class="check-item"><input type="checkbox" id="chkIG" /> Instagram Auto-Reply</label>
           <label class="check-item"><input type="checkbox" id="chkComments" /> FB/IG Comments Reply</label>
         </div>
-        <button class="btn btn-ghost" onclick="saveBehaviorSettings()">Save Behavior & Platform Toggles</button>
+        <button class="btn btn-ghost" onclick="saveBehaviorSettings()">Save Behavior & Business Info</button>
       </div>
 
       <!-- Inbox & Simulator -->
@@ -170,7 +172,7 @@
         </div>
         <label>Customer Message</label>
         <div class="row">
-          <input id="simText" placeholder="Assalam o Alaikum, aap ki services kya hain?" style="flex:3;" />
+          <input id="simText" placeholder="Assalam o Alaikum, aap ki services kya hain?" style="flex:3;" onkeydown="if(event.key==='Enter'){simulateMessage();}" />
           <button class="btn btn-green" id="btnSim" onclick="simulateMessage()" style="flex:1;">Test Reply</button>
         </div>
         <div class="scroll" id="messagesFeed" style="margin-top:12px;"></div>
@@ -182,8 +184,8 @@
         <p class="sub">Roz khod script, neural voiceover, aur 9:16 vertical MP4 video banata hai aur Instagram Reels + Facebook Page par upload karta hai.</p>
         <div class="row">
           <div>
-            <label>Daily Auto Time (24h)</label>
-            <input id="dailyTime" type="time" value="18:00" />
+            <label>Daily Auto Time (PKT UTC+5)</label>
+            <input id="dailyTime" type="time" value="10:00" />
           </div>
           <div>
             <label>Voiceover Language</label>
@@ -259,8 +261,21 @@
           </div>
         </div>
         <label>Public HTTPS Base URL (required for Instagram Reels upload)</label>
-        <input id="secPublicUrl" placeholder="https://your-agent.onrender.com" />
-        <button class="btn" style="margin-top:12px;" onclick="saveSecrets()">Save Credentials Safely</button>
+        <input id="secPublicUrl" placeholder="https://king-ai-agent-production.up.railway.app" />
+        <div class="row" style="margin-top:12px;">
+          <button class="btn" onclick="saveSecrets()">Save Credentials Safely</button>
+          <button class="btn btn-green" id="btnTestConn" onclick="testConnections()">Test Live Connections</button>
+        </div>
+        <div id="connTestResult" class="msg out" style="margin-top:10px; display:none;"></div>
+        <details style="margin-top:10px; font-size:0.82rem; color:var(--muted);">
+          <summary style="cursor:pointer; color:var(--accent); font-weight:600;">How to connect real WhatsApp, Facebook & Instagram (3-Min Guide)</summary>
+          <ol style="padding-left:18px; margin:8px 0 0;">
+            <li>Open <b>developers.facebook.com</b> → Create App (Business type) → Add <b>WhatsApp</b>, <b>Messenger</b>, and <b>Instagram</b>.</li>
+            <li>Copy your <b>WhatsApp Token + Phone Number ID</b>, <b>Facebook Page Token + Page ID</b>, and <b>Instagram Token + IG Account ID</b> into the fields above and click <b>Save Credentials Safely</b>.</li>
+            <li>In Meta App → Webhooks: paste the Callback URL shown above (<code>.../webhook/meta</code>) and Verify Token <code>king_ai_verify_2026</code>, then subscribe to <code>messages</code> (WA/FB/IG), <code>feed</code> (FB comments), and <code>comments</code> (IG comments).</li>
+            <li>Click <b>Test Live Connections</b> to confirm all badges turn green!</li>
+          </ol>
+        </details>
       </div>
 
       <!-- Live Logs -->
@@ -326,11 +341,12 @@
 
         if (firstLoad) {
           document.getElementById('masterInstructions').value = st.master_instructions || '';
+          document.getElementById('businessKnowledge').value = st.business_knowledge || '';
           document.getElementById('chkWA').checked = st.auto_reply_whatsapp === '1';
           document.getElementById('chkFB').checked = st.auto_reply_facebook === '1';
           document.getElementById('chkIG').checked = st.auto_reply_instagram === '1';
           document.getElementById('chkComments').checked = st.auto_reply_comments === '1';
-          document.getElementById('dailyTime').value = st.daily_video_time || '18:00';
+          document.getElementById('dailyTime').value = st.daily_video_time || '10:00';
           document.getElementById('videoTopic').value = st.video_topic_niche || '';
           document.getElementById('videoLang').value = st.video_language || 'en';
           document.getElementById('videoDuration').value = st.video_duration_sec || '18';
@@ -357,9 +373,11 @@
             <video controls preload="metadata" src="${apiUrl('/media/' + encodeURIComponent(v.filename))}"></video>
             <div class="video-title">${escapeHtml(v.title)}</div>
             <div class="sub" style="margin-bottom:6px;">${v.duration_sec}s • IG: <b>${escapeHtml(v.ig_status)}</b> • FB: <b>${escapeHtml(v.fb_status)}</b></div>
+            ${(v.ig_detail || v.fb_detail) ? `<div class="sub" style="font-size:0.74rem;color:#fcd34d;margin-bottom:6px;">${escapeHtml(v.ig_detail || v.fb_detail)}</div>` : ''}
             <div class="row">
               <button class="btn btn-ghost" style="padding:6px 8px;font-size:0.78rem;" onclick="uploadVideo(${v.id}, true, false)">Upload IG</button>
               <button class="btn btn-ghost" style="padding:6px 8px;font-size:0.78rem;" onclick="uploadVideo(${v.id}, false, true)">Upload FB</button>
+              <a class="btn btn-ghost" style="padding:6px 8px;font-size:0.78rem;text-align:center;text-decoration:none;" href="${apiUrl('/media/' + encodeURIComponent(v.filename))}" download="${escapeHtml(v.filename)}">⬇ MP4</a>
             </div>
           </div>
         `).join('') || '<p class="sub">No videos generated yet. Click "Generate & Auto-Upload Video Now"!</p>';
@@ -402,45 +420,61 @@
           body: JSON.stringify({ instruction: text })
         });
         const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Instruction failed');
         box.style.display = 'block';
-        box.innerHTML = `<b>Agent Response</b> (Tools: ${escapeHtml((data.tools_used || []).join(', ') || 'none')}):<br>${escapeHtml(data.reply || data.detail)}`;
+        box.innerHTML = `<b>Agent Response</b> (Tools: ${escapeHtml((data.tools_used || []).join(', ') || 'none')}):<br>${escapeHtml(data.reply)}`;
         firstLoad = true;
         await loadStatus();
+      } catch (e) {
+        box.style.display = 'block';
+        box.innerHTML = `<b>Error:</b> ${escapeHtml(e.message)}`;
+        showToast('Error: ' + e.message);
       } finally {
         btn.disabled = false; btn.textContent = 'Send Instruction & Execute';
       }
     }
 
     async function saveBehaviorSettings() {
-      await fetch(apiUrl('/api/settings'), {
-        method: 'POST', headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({
-          master_instructions: document.getElementById('masterInstructions').value,
-          auto_reply_whatsapp: document.getElementById('chkWA').checked,
-          auto_reply_facebook: document.getElementById('chkFB').checked,
-          auto_reply_instagram: document.getElementById('chkIG').checked,
-          auto_reply_comments: document.getElementById('chkComments').checked,
-        })
-      });
-      showToast('Behavior & auto-reply settings saved!');
-      loadStatus();
+      try {
+        const res = await fetch(apiUrl('/api/settings'), {
+          method: 'POST', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({
+            master_instructions: document.getElementById('masterInstructions').value,
+            business_knowledge: document.getElementById('businessKnowledge').value,
+            auto_reply_whatsapp: document.getElementById('chkWA').checked,
+            auto_reply_facebook: document.getElementById('chkFB').checked,
+            auto_reply_instagram: document.getElementById('chkIG').checked,
+            auto_reply_comments: document.getElementById('chkComments').checked,
+          })
+        });
+        if (!res.ok) throw new Error('Save failed');
+        showToast('Behavior & business info saved!');
+        loadStatus();
+      } catch (e) {
+        showToast('Error: ' + e.message);
+      }
     }
 
     async function saveVideoSettings() {
-      await fetch(apiUrl('/api/settings'), {
-        method: 'POST', headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({
-          daily_video_enabled: document.getElementById('chkDailyVideo').checked,
-          daily_video_time: document.getElementById('dailyTime').value,
-          video_topic_niche: document.getElementById('videoTopic').value,
-          video_language: document.getElementById('videoLang').value,
-          video_duration_sec: Number(document.getElementById('videoDuration').value || 18),
-          auto_upload_instagram: document.getElementById('chkAutoIG').checked,
-          auto_upload_facebook: document.getElementById('chkAutoFB').checked,
-        })
-      });
-      showToast('Daily video schedule saved!');
-      loadStatus();
+      try {
+        const res = await fetch(apiUrl('/api/settings'), {
+          method: 'POST', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({
+            daily_video_enabled: document.getElementById('chkDailyVideo').checked,
+            daily_video_time: document.getElementById('dailyTime').value,
+            video_topic_niche: document.getElementById('videoTopic').value,
+            video_language: document.getElementById('videoLang').value,
+            video_duration_sec: Number(document.getElementById('videoDuration').value || 18),
+            auto_upload_instagram: document.getElementById('chkAutoIG').checked,
+            auto_upload_facebook: document.getElementById('chkAutoFB').checked,
+          })
+        });
+        if (!res.ok) throw new Error('Schedule save failed');
+        showToast('Daily video schedule saved!');
+        loadStatus();
+      } catch (e) {
+        showToast('Error: ' + e.message);
+      }
     }
 
     async function generateVideoNow() {
@@ -463,14 +497,19 @@
     }
 
     async function uploadVideo(id, ig, fb) {
-      showToast('Uploading video #' + id + '...');
-      const res = await fetch(apiUrl(`/api/video/upload/${id}`), {
-        method: 'POST', headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({ instagram: ig, facebook: fb })
-      });
-      const data = await res.json();
-      showToast('Upload result: ' + JSON.stringify(data.results || data));
-      loadStatus();
+      try {
+        showToast('Uploading video #' + id + '...');
+        const res = await fetch(apiUrl(`/api/video/upload/${id}`), {
+          method: 'POST', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({ instagram: ig, facebook: fb })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Upload failed');
+        showToast('Upload status updated!');
+        loadStatus();
+      } catch (e) {
+        showToast('Error: ' + e.message);
+      }
     }
 
     async function simulateMessage() {
@@ -489,32 +528,60 @@
           })
         });
         const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Reply failed');
         document.getElementById('simText').value = '';
         showToast('AI Replied: ' + (data.reply || '').slice(0, 90));
         await loadStatus();
+      } catch (e) {
+        showToast('Error: ' + e.message);
       } finally {
         btn.disabled = false; btn.textContent = 'Test Reply';
       }
     }
 
     async function saveSecrets() {
-      const secrets = {
-        GEMINI_API_KEY: document.getElementById('secGemini').value,
-        META_VERIFY_TOKEN: document.getElementById('secVerify').value,
-        WHATSAPP_TOKEN: document.getElementById('secWAToken').value,
-        WHATSAPP_PHONE_NUMBER_ID: document.getElementById('secWAPhoneId').value,
-        FACEBOOK_PAGE_TOKEN: document.getElementById('secFBToken').value,
-        FACEBOOK_PAGE_ID: document.getElementById('secFBPageId').value,
-        INSTAGRAM_ACCESS_TOKEN: document.getElementById('secIGToken').value,
-        INSTAGRAM_ACCOUNT_ID: document.getElementById('secIGId').value,
-        PUBLIC_BASE_URL: document.getElementById('secPublicUrl').value,
-      };
-      await fetch(apiUrl('/api/settings'), {
-        method: 'POST', headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({ secrets, public_base_url: secrets.PUBLIC_BASE_URL })
-      });
-      showToast('Credentials saved safely!');
-      loadStatus();
+      try {
+        const secrets = {
+          GEMINI_API_KEY: document.getElementById('secGemini').value,
+          META_VERIFY_TOKEN: document.getElementById('secVerify').value,
+          WHATSAPP_TOKEN: document.getElementById('secWAToken').value,
+          WHATSAPP_PHONE_NUMBER_ID: document.getElementById('secWAPhoneId').value,
+          FACEBOOK_PAGE_TOKEN: document.getElementById('secFBToken').value,
+          FACEBOOK_PAGE_ID: document.getElementById('secFBPageId').value,
+          INSTAGRAM_ACCESS_TOKEN: document.getElementById('secIGToken').value,
+          INSTAGRAM_ACCOUNT_ID: document.getElementById('secIGId').value,
+          PUBLIC_BASE_URL: document.getElementById('secPublicUrl').value,
+        };
+        const res = await fetch(apiUrl('/api/settings'), {
+          method: 'POST', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({ secrets, public_base_url: secrets.PUBLIC_BASE_URL })
+        });
+        if (!res.ok) throw new Error('Failed saving credentials');
+        showToast('Credentials saved permanently!');
+        await loadStatus();
+      } catch (e) {
+        showToast('Error: ' + e.message);
+      }
+    }
+
+    async function testConnections() {
+      const btn = document.getElementById('btnTestConn');
+      const box = document.getElementById('connTestResult');
+      btn.disabled = true; btn.textContent = 'Testing...';
+      try {
+        const res = await fetch(apiUrl('/api/test-connections'), { method: 'POST' });
+        const data = await res.json();
+        const r = data.results || {};
+        box.style.display = 'block';
+        box.innerHTML = ['gemini', 'whatsapp', 'facebook', 'instagram'].map(k => {
+          const item = r[k] || {ok: false, detail: 'unknown'};
+          return `<div><b>${k.toUpperCase()}:</b> ${item.ok ? '✅' : '⚠️'} ${escapeHtml(item.detail)}</div>`;
+        }).join('');
+      } catch (e) {
+        showToast('Connection test failed: ' + e.message);
+      } finally {
+        btn.disabled = false; btn.textContent = 'Test Live Connections';
+      }
     }
 
     loadStatus();
