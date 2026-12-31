@@ -273,8 +273,14 @@
   <div class="toast" id="toast"></div>
 
   <script>
+    const CLOUD_API_URL = 'https://king-ai-agent-production.up.railway.app';
+    const API_BASE = window.location.hostname.endsWith('github.io') ? CLOUD_API_URL : window.location.origin;
     let currentRunning = true;
     let firstLoad = true;
+
+    function apiUrl(path) {
+      return API_BASE + path;
+    }
 
     function showToast(msg) {
       const t = document.getElementById('toast');
@@ -295,7 +301,8 @@
 
     async function loadStatus() {
       try {
-        const res = await fetch('/api/status');
+        const res = await fetch(apiUrl('/api/status'));
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
         const rt = data.runtime || {};
         const cr = data.credentials || {};
@@ -303,7 +310,7 @@
 
         currentRunning = !!rt.agent_running;
         document.getElementById('activityLine').textContent =
-          `${rt.current_activity || 'Running'} • Heartbeat: ${rt.last_heartbeat || 'starting...'} • Queue: ${rt.queued_events || 0}`;
+          `${rt.current_activity || 'Running'} • Heartbeat: ${rt.last_heartbeat || 'starting...'} • Queue: ${rt.queued_events || 0} • Server: ${API_BASE}`;
 
         setPill('pillDaemon', currentRunning ? '24/7 Running' : 'Paused', currentRunning ? 'ok' : 'warn');
         setPill('pillGemini', cr.gemini_configured ? 'Gemini Ready' : 'Gemini Missing', cr.gemini_configured ? 'ok' : 'off');
@@ -315,7 +322,7 @@
         toggleBtn.textContent = currentRunning ? '⏹ Stop Agent' : '▶ Start 24/7 Agent';
         toggleBtn.className = currentRunning ? 'btn btn-red' : 'btn btn-green';
 
-        document.getElementById('webhookUrlBox').textContent = `${window.location.origin}/webhook/meta`;
+        document.getElementById('webhookUrlBox').textContent = `${API_BASE}/webhook/meta`;
 
         if (firstLoad) {
           document.getElementById('masterInstructions').value = st.master_instructions || '';
@@ -330,7 +337,7 @@
           document.getElementById('chkDailyVideo').checked = st.daily_video_enabled === '1';
           document.getElementById('chkAutoIG').checked = st.auto_upload_instagram === '1';
           document.getElementById('chkAutoFB').checked = st.auto_upload_facebook === '1';
-          document.getElementById('secPublicUrl').value = cr.public_base_url || '';
+          document.getElementById('secPublicUrl').value = cr.public_base_url || CLOUD_API_URL;
           firstLoad = false;
         }
 
@@ -347,7 +354,7 @@
 
         const vidHtml = (data.videos || []).map(v => `
           <div class="video-card">
-            <video controls preload="metadata" src="/media/${encodeURIComponent(v.filename)}"></video>
+            <video controls preload="metadata" src="${apiUrl('/media/' + encodeURIComponent(v.filename))}"></video>
             <div class="video-title">${escapeHtml(v.title)}</div>
             <div class="sub" style="margin-bottom:6px;">${v.duration_sec}s • IG: <b>${escapeHtml(v.ig_status)}</b> • FB: <b>${escapeHtml(v.fb_status)}</b></div>
             <div class="row">
@@ -364,11 +371,13 @@
         document.getElementById('logsFeed').innerHTML = logHtml;
       } catch (err) {
         console.error(err);
+        setPill('pillDaemon', 'Reconnecting...', 'warn');
+        document.getElementById('activityLine').textContent = `Connecting to live backend ${API_BASE}...`;
       }
     }
 
     async function toggleAgent() {
-      await fetch('/api/agent/toggle', {
+      await fetch(apiUrl('/api/agent/toggle'), {
         method: 'POST', headers: {'Content-Type':'application/json'},
         body: JSON.stringify({ running: !currentRunning })
       });
@@ -378,7 +387,7 @@
 
     function fillSampleInstruction() {
       document.getElementById('instructionInput').value =
-        'Mere WhatsApp, Facebook aur Instagram customers ko friendly Urdu aur English me reply karo. Roz sham 18:00 baje AI automation tips par video bana kar upload karo.';
+        'Mere WhatsApp, Facebook aur Instagram customers ko friendly Urdu aur English me reply karo. Roz subah 10:00 baje AI automation tips par video bana kar upload karo.';
     }
 
     async function sendInstruction() {
@@ -388,7 +397,7 @@
       if (!text) return showToast('Please write an instruction first.');
       btn.disabled = true; btn.textContent = 'Running AI Agent...';
       try {
-        const res = await fetch('/api/instruct', {
+        const res = await fetch(apiUrl('/api/instruct'), {
           method: 'POST', headers: {'Content-Type':'application/json'},
           body: JSON.stringify({ instruction: text })
         });
@@ -403,7 +412,7 @@
     }
 
     async function saveBehaviorSettings() {
-      await fetch('/api/settings', {
+      await fetch(apiUrl('/api/settings'), {
         method: 'POST', headers: {'Content-Type':'application/json'},
         body: JSON.stringify({
           master_instructions: document.getElementById('masterInstructions').value,
@@ -418,7 +427,7 @@
     }
 
     async function saveVideoSettings() {
-      await fetch('/api/settings', {
+      await fetch(apiUrl('/api/settings'), {
         method: 'POST', headers: {'Content-Type':'application/json'},
         body: JSON.stringify({
           daily_video_enabled: document.getElementById('chkDailyVideo').checked,
@@ -438,7 +447,7 @@
       const btn = document.getElementById('btnGenVideo');
       btn.disabled = true; btn.textContent = 'Generating Video (wait ~5-15s)...';
       try {
-        const res = await fetch('/api/video/generate', {
+        const res = await fetch(apiUrl('/api/video/generate'), {
           method: 'POST', headers: {'Content-Type':'application/json'},
           body: JSON.stringify({ topic: document.getElementById('videoTopic').value, upload_now: true })
         });
@@ -455,7 +464,7 @@
 
     async function uploadVideo(id, ig, fb) {
       showToast('Uploading video #' + id + '...');
-      const res = await fetch(`/api/video/upload/${id}`, {
+      const res = await fetch(apiUrl(`/api/video/upload/${id}`), {
         method: 'POST', headers: {'Content-Type':'application/json'},
         body: JSON.stringify({ instagram: ig, facebook: fb })
       });
@@ -470,7 +479,7 @@
       if (!text) return showToast('Enter a customer message to test.');
       btn.disabled = true; btn.textContent = '...';
       try {
-        const res = await fetch('/api/simulate-message', {
+        const res = await fetch(apiUrl('/api/simulate-message'), {
           method: 'POST', headers: {'Content-Type':'application/json'},
           body: JSON.stringify({
             platform: document.getElementById('simPlatform').value,
@@ -500,11 +509,11 @@
         INSTAGRAM_ACCOUNT_ID: document.getElementById('secIGId').value,
         PUBLIC_BASE_URL: document.getElementById('secPublicUrl').value,
       };
-      await fetch('/api/settings', {
+      await fetch(apiUrl('/api/settings'), {
         method: 'POST', headers: {'Content-Type':'application/json'},
         body: JSON.stringify({ secrets, public_base_url: secrets.PUBLIC_BASE_URL })
       });
-      showToast('Credentials saved safely to local .env!');
+      showToast('Credentials saved safely!');
       loadStatus();
     }
 
