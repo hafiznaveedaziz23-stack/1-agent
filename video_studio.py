@@ -11,7 +11,7 @@ import edge_tts
 import imageio_ffmpeg
 from PIL import Image, ImageDraw, ImageFont
 
-from config_store import BASE_DIR, add_log
+from config_store import DATA_DIR, add_log
 
 WIDTH = 720
 HEIGHT = 1280
@@ -102,7 +102,7 @@ def _probe_audio_duration(ffmpeg_exe: str, audio_path: Path, fallback: float) ->
 def synthesize_voiceover(narration: str, language: str, voice_override: str, stem: str) -> tuple[Path, float]:
     ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
     voice = voice_override or VOICE_BY_LANG.get(language, "en-US-AndrewNeural")
-    mp3_path = BASE_DIR / f"voice_{stem}.mp3"
+    mp3_path = DATA_DIR / f"voice_{stem}.mp3"
     clean_text = " ".join((narration or "").split()) or "Welcome to our automated daily insight."
     est_duration = max(10.0, min(45.0, len(clean_text.split()) * 0.42))
 
@@ -114,7 +114,7 @@ def synthesize_voiceover(narration: str, language: str, voice_override: str, ste
     except Exception as exc:
         add_log("WARN", "video_tts", f"Edge TTS failed ({voice}), trying fallback audio", str(exc))
 
-    wav_path = BASE_DIR / f"voice_{stem}.wav"
+    wav_path = DATA_DIR / f"voice_{stem}.wav"
     _create_silent_wav(wav_path, est_duration)
     return wav_path, est_duration
 
@@ -242,7 +242,7 @@ def render_vertical_video(
     )
 
     out_filename = f"video_{stem}.mp4"
-    out_path = BASE_DIR / out_filename
+    out_path = DATA_DIR / out_filename
     ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
 
     total_frames = int(duration_sec * FPS)
