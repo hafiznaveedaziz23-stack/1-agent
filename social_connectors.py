@@ -4,7 +4,7 @@ import time
 from pathlib import Path
 import requests
 
-from config_store import BASE_DIR, get_env, get_setting, add_log
+from config_store import DATA_DIR, get_env, get_setting, add_log
 
 GRAPH_API_BASE = "https://graph.facebook.com/v21.0"
 
@@ -121,7 +121,7 @@ def dispatch_reply(platform: str, target_id: str, text: str, is_comment: bool = 
 def upload_facebook_video(filename: str, title: str, description: str) -> dict:
     token = get_env("FACEBOOK_PAGE_TOKEN")
     page_id = get_env("FACEBOOK_PAGE_ID")
-    video_path = BASE_DIR / filename
+    video_path = DATA_DIR / filename
     if not video_path.exists():
         return {"ok": False, "status": "error", "error": f"File not found: {filename}"}
     if not token or not page_id:
@@ -293,3 +293,83 @@ def extract_meta_events(payload: dict) -> list[dict]:
                 })
 
     return events
+
+
+def test_meta_connections() -> dict:
+    """Verify configured WhatsApp, Facebook, Instagram, and Gemini credentials against live APIs."""
+    results: dict[str, dict] = {}
+
+    gemini_key = get_env("GEMINI_API_KEY")
+    if not gemini_key:
+        results["gemini"] = {"ok": False, "detail": "GEMINI_API_KEY not set"}
+    else:
+        try:
+            r = requests.get(
+                f"https://generativelanguage.googleapis.com/v1beta/models?pageSize=1&key={gemini_key}",
+                timeout=12,
+            )
+            results["gemini"] = (
+                {"ok": True, "detail": "Gemini API active"}
+                if r.status_code == 200
+                else {"ok": False, "detail": f"HTTP {r.status_code}: {r.text[:160]}"}
+            )
+        except Exception as exc:
+            results["gemini"] = {"ok": False, "detail": str(exc)}
+
+    wa_tok, wa_id = get_env("WHATSAPP_TOKEN"), get_env("WHATSAPP_PHONE_NUMBER_ID")
+    if not wa_tok or not wa_id:
+        results["whatsapp"] = {"ok": False, "detail": "Not configured (need WHATSAPP_TOKEN + WHATSAPP_PHONE_NUMBER_ID)"}
+    else:
+        try:
+            r = requests.get(
+                f"{GRAPH_API_BASE}/{wa_id}",
+                params={"fields": "display_phone_number,verified_name"},
+                headers={"Authorization": f"Bearer {wa_tok}"},
+                timeout=15,
+            )
+            if r.status_code == 200:
+                d = r.json()
+                results["whatsapp"] = {"ok": True, "detail": f"{d.get('verified_name', 'Connected')} ({d.get('display_phone_number', wa_id)})"}
+            else:
+                results["whatsapp"] = {"ok": False, "detail": f"HTTP {r.status_code}: {r.text[:180]}"}
+        except Exception as exc:
+            results["whatsapp"] = {"ok": False, "detail": str(exc)}
+
+    fb_tok, fb_id = get_env("FACEBOOK_PAGE_TOKEN"), get_env("FACEBOOK_PAGE_ID")
+    if not fb_tok or not fb_id:
+        results["facebook"] = {"ok": False, "detail": "Not configured (need FACEBOOK_PAGE_TOKEN + FACEBOOK_PAGE_ID)"}
+    else:
+        try:
+            r = requests.get(
+                f"{GRAPH_API_BASE}/{fb_id}",
+                params={"fields": "name,id", "access_token": fb_tok},
+                timeout=15,
+            )
+            if r.status_code == 200:
+                d = r.json()
+                results["facebook"] = {"ok": True, "detail": f"Page: {d.get('name', fb_id)}"}
+            else:
+                results["facebook"] = {"ok": False, "detail": f"HTTP {r.status_code}: {r.text[:180]}"}
+        except Exception as exc:
+            results["facebook"] = {"ok": False, "detail": str(exc)}
+
+    ig_tok = get_env("INSTAGRAM_ACCESS_TOKEN") or fb_tok
+    ig_id = get_env("INSTAGRAM_ACCOUNT_ID")
+    if not ig_tok or not ig_id:
+        results["instagram"] = {"ok": False, "detail": "Not configured (need INSTAGRAM_ACCESS_TOKEN + INSTAGRAM_ACCOUNT_ID)"}
+    else:
+        try:
+            r = requests.get(
+                f"{GRAPH_API_BASE}/{ig_id}",
+                params={"fields": "username,name", "access_token": ig_tok},
+                timeout=15,
+            )
+            if r.status_code == 200:
+                d = r.json()
+                results["instagram"] = {"ok": True, "detail": f"@{d.get('username') or d.get('name', ig_id)}"}
+            else:
+                results["instagram"] = {"ok": False, "detail": f"HTTP {r.status_code}: {r.text[:180]}"}
+        except Exception as exc:
+            results["instagram"] = {"ok": False, "detail": str(exc)}
+
+    return results
