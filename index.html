@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>King 24/7 AI Agent — Social Replies & Daily Video Automation</title>
+  <style>
+    :root {
+      --bg: #080d1a;
+      --card: #10182d;
+      --card-2: #16223f;
+      --border: #25345c;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --purple: #a855f7;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top right, #172554 0%, var(--bg) 45%);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap { max-width: 1360px; margin: 0 auto; padding: 20px; }
+    header {
+      display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between;
+      background: rgba(16, 24, 45, 0.9); border: 1px solid var(--border); border-radius: 16px;
+      padding: 18px 22px; margin-bottom: 18px; backdrop-filter: blur(8px);
+    }
+    .brand h1 { margin: 0; font-size: 1.35rem; letter-spacing: 0.2px; }
+    .brand p { margin: 3px 0 0; color: var(--muted); font-size: 0.88rem; }
+    .status-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .pill {
+      padding: 5px 11px; border-radius: 999px; font-size: 0.78rem; font-weight: 600;
+      border: 1px solid var(--border); background: var(--card-2); color: var(--muted);
+    }
+    .pill.ok { border-color: rgba(34,197,94,0.45); color: #86efac; background: rgba(34,197,94,0.12); }
+    .pill.warn { border-color: rgba(245,158,11,0.45); color: #fcd34d; background: rgba(245,158,11,0.12); }
+    .pill.off { border-color: rgba(239,68,68,0.45); color: #fca5a5; background: rgba(239,68,68,0.12); }
+    .btn {
+      border: 0; border-radius: 10px; padding: 10px 16px; font-weight: 600; cursor: pointer;
+      color: #04101f; background: var(--accent); transition: transform 0.1s ease, opacity 0.15s ease;
+      font-size: 0.9rem;
+    }
+    .btn:hover { opacity: 0.92; }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-green { background: var(--green); color: #041c0d; }
+    .btn-red { background: var(--red); color: #fff; }
+    .btn-purple { background: var(--purple); color: #fff; }
+    .btn-ghost { background: var(--card-2); color: var(--text); border: 1px solid var(--border); }
+
+    .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px; }
+    .col-12 { grid-column: span 12; }
+    .col-7 { grid-column: span 7; }
+    .col-6 { grid-column: span 6; }
+    .col-5 { grid-column: span 5; }
+    @media (max-width: 980px) { .col-7, .col-6, .col-5 { grid-column: span 12; } }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    }
+    .card h2 { margin: 0 0 6px; font-size: 1.06rem; display: flex; align-items: center; justify-content: space-between; }
+    .sub { color: var(--muted); font-size: 0.84rem; margin: 0 0 14px; }
+    label { display: block; font-size: 0.82rem; color: var(--muted); margin: 10px 0 4px; font-weight: 600; }
+    input, textarea, select {
+      width: 100%; background: #0a1020; color: var(--text); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 12px; font-family: inherit; font-size: 0.9rem;
+    }
+    textarea { min-height: 82px; resize: vertical; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .row > * { flex: 1; min-width: 140px; }
+    .checks { display: flex; flex-wrap: wrap; gap: 14px; margin: 10px 0; }
+    .check-item { display: flex; align-items: center; gap: 7px; font-size: 0.87rem; cursor: pointer; }
+    .check-item input { width: auto; accent-color: var(--accent); }
+
+    .scroll { max-height: 330px; overflow-y: auto; padding-right: 4px; }
+    .msg {
+      padding: 10px 12px; border-radius: 12px; margin-bottom: 9px; border: 1px solid var(--border);
+      background: #0c1428; font-size: 0.87rem;
+    }
+    .msg.out { border-left: 3px solid var(--green); }
+    .msg.in { border-left: 3px solid var(--accent); }
+    .msg-meta { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted); margin-bottom: 4px; }
+
+    .video-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+    .video-card {
+      background: #0b1326; border: 1px solid var(--border); border-radius: 12px; padding: 10px;
+    }
+    .video-card video { width: 100%; border-radius: 8px; max-height: 300px; background: #000; }
+    .video-title { font-weight: 600; font-size: 0.88rem; margin: 8px 0 4px; }
+    .log-line {
+      font-family: Consolas, monospace; font-size: 0.78rem; padding: 6px 8px; border-bottom: 1px solid #18233f;
+      word-break: break-word;
+    }
+    .toast {
+      position: fixed; right: 18px; bottom: 18px; background: #0f172a; border: 1px solid var(--accent);
+      color: #fff; padding: 12px 16px; border-radius: 12px; display: none; z-index: 99; max-width: 380px;
+      box-shadow: 0 12px 28px rgba(0,0,0,0.45);
+    }
+    .mono-box {
+      background: #091020; border: 1px dashed var(--border); border-radius: 10px; padding: 10px 12px;
+      font-family: Consolas, monospace; font-size: 0.82rem; color: #7dd3fc; word-break: break-all;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <h1>🤖 King 24/7 AI Automation Agent</h1>
+        <p id="activityLine">Loading live agent status...</p>
+      </div>
+      <div class="status-row">
+        <span class="pill" id="pillDaemon">Daemon: ...</span>
+        <span class="pill" id="pillGemini">Gemini: ...</span>
+        <span class="pill" id="pillWA">WhatsApp: ...</span>
+        <span class="pill" id="pillFB">Facebook: ...</span>
+        <span class="pill" id="pillIG">Instagram: ...</span>
+        <button id="btnToggleAgent" class="btn btn-green" onclick="toggleAgent()">Start 24/7 Agent</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <!-- Instruction Command Box -->
+      <div class="card col-7">
+        <h2>🧠 Give Instructions to Your AI Agent <span class="pill ok">Always-On Brain</span></h2>
+        <p class="sub">Apni instruction likhein (English, Urdu, ya Roman Urdu me). Agent khod tools chala kar rules, daily video time, aur auto-replies update karta rahega jab tak aap Stop na karein.</p>
+        <textarea id="instructionInput" placeholder="Example: Mere WhatsApp, Facebook aur Instagram customers ko friendly Urdu/English me reply karo. Roz sham 6 baje AI business tips ki video bana kar Instagram aur Facebook par upload karo."></textarea>
+        <div class="row" style="margin-top:10px;">
+          <button class="btn" id="btnInstruct" onclick="sendInstruction()">Send Instruction & Execute</button>
+          <button class="btn btn-ghost" onclick="fillSampleInstruction()">Insert Sample Urdu/English Instruction</button>
+        </div>
+        <div id="instructionResult" class="msg out" style="margin-top:12px; display:none;"></div>
+
+        <label>Current Master Instructions (Saved Permanently)</label>
+        <textarea id="masterInstructions"></textarea>
+        <div class="checks">
+          <label class="check-item"><input type="checkbox" id="chkWA" /> WhatsApp Auto-Reply</label>
+          <label class="check-item"><input type="checkbox" id="chkFB" /> Facebook Auto-Reply</label>
+          <label class="check-item"><input type="checkbox" id="chkIG" /> Instagram Auto-Reply</label>
+          <label class="check-item"><input type="checkbox" id="chkComments" /> FB/IG Comments Reply</label>
+        </div>
+        <button class="btn btn-ghost" onclick="saveBehaviorSettings()">Save Behavior & Platform Toggles</button>
+      </div>
+
+      <!-- Inbox & Simulator -->
+      <div class="card col-5">
+        <h2>💬 WhatsApp / FB / IG Auto-Reply Live Console</h2>
+        <p class="sub">Real incoming messages yahan aate hain. Aap abhi live test bhi kar sakte hain.</p>
+        <div class="row">
+          <div>
+            <label>Platform</label>
+            <select id="simPlatform">
+              <option value="whatsapp">WhatsApp</option>
+              <option value="facebook">Facebook Messenger</option>
+              <option value="instagram">Instagram DM</option>
+            </select>
+          </div>
+          <div>
+            <label>Customer Name</label>
+            <input id="simSender" value="Ahmed Raza" />
+          </div>
+        </div>
+        <label>Customer Message</label>
+        <div class="row">
+          <input id="simText" placeholder="Assalam o Alaikum, aap ki services kya hain?" style="flex:3;" />
+          <button class="btn btn-green" id="btnSim" onclick="simulateMessage()" style="flex:1;">Test Reply</button>
+        </div>
+        <div class="scroll" id="messagesFeed" style="margin-top:12px;"></div>
+      </div>
+
+      <!-- Daily Video Studio & Auto Uploader -->
+      <div class="card col-7">
+        <h2>🎬 Daily AI Video Studio & Auto-Uploader</h2>
+        <p class="sub">Roz khod script, neural voiceover, aur 9:16 vertical MP4 video banata hai aur Instagram Reels + Facebook Page par upload karta hai.</p>
+        <div class="row">
+          <div>
+            <label>Daily Auto Time (24h)</label>
+            <input id="dailyTime" type="time" value="18:00" />
+          </div>
+          <div>
+            <label>Voiceover Language</label>
+            <select id="videoLang">
+              <option value="en">English (Andrew Neural)</option>
+              <option value="ur">Urdu (Asad PK Neural)</option>
+              <option value="hi">Hindi (Madhur Neural)</option>
+              <option value="ar">Arabic (Hamed Neural)</option>
+            </select>
+          </div>
+          <div>
+            <label>Target Seconds</label>
+            <input id="videoDuration" type="number" min="8" max="60" value="18" />
+          </div>
+        </div>
+        <label>Daily Video Niche / Topic</label>
+        <input id="videoTopic" placeholder="AI tips, daily motivation, digital marketing..." />
+        <div class="checks">
+          <label class="check-item"><input type="checkbox" id="chkDailyVideo" /> Daily Auto Schedule Enabled</label>
+          <label class="check-item"><input type="checkbox" id="chkAutoIG" /> Auto-Upload Instagram Reels</label>
+          <label class="check-item"><input type="checkbox" id="chkAutoFB" /> Auto-Upload Facebook Page</label>
+        </div>
+        <div class="row">
+          <button class="btn btn-ghost" onclick="saveVideoSettings()">Save Schedule</button>
+          <button class="btn btn-purple" id="btnGenVideo" onclick="generateVideoNow()">⚡ Generate & Auto-Upload Video Now</button>
+        </div>
+        <div class="video-grid" id="videoGallery" style="margin-top:14px;"></div>
+      </div>
+
+      <!-- Meta Webhook & Credentials Setup -->
+      <div class="card col-5">
+        <h2>🔐 Connect Live Accounts (WhatsApp / FB / IG)</h2>
+        <p class="sub">Meta Developer App Webhook URL (paste into WhatsApp, Facebook Page & Instagram webhooks):</p>
+        <div class="mono-box" id="webhookUrlBox"></div>
+        <div class="row">
+          <div>
+            <label>Gemini API Key (leave blank to keep current)</label>
+            <input id="secGemini" type="password" placeholder="Saved safely in local .env" />
+          </div>
+          <div>
+            <label>Meta Verify Token</label>
+            <input id="secVerify" placeholder="king_ai_verify_2026" />
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label>WhatsApp Cloud Token</label>
+            <input id="secWAToken" type="password" placeholder="EAAG..." />
+          </div>
+          <div>
+            <label>WhatsApp Phone Number ID</label>
+            <input id="secWAPhoneId" placeholder="123456789012345" />
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label>Facebook Page Token</label>
+            <input id="secFBToken" type="password" placeholder="EAAG..." />
+          </div>
+          <div>
+            <label>Facebook Page ID</label>
+            <input id="secFBPageId" placeholder="123456789012345" />
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label>Instagram Access Token</label>
+            <input id="secIGToken" type="password" placeholder="EAAG... (or uses Page token)" />
+          </div>
+          <div>
+            <label>Instagram Account ID</label>
+            <input id="secIGId" placeholder="1784..." />
+          </div>
+        </div>
+        <label>Public HTTPS Base URL (required for Instagram Reels upload)</label>
+        <input id="secPublicUrl" placeholder="https://your-agent.onrender.com" />
+        <button class="btn" style="margin-top:12px;" onclick="saveSecrets()">Save Credentials Safely</button>
+      </div>
+
+      <!-- Live Logs -->
+      <div class="card col-12">
+        <h2>📡 24/7 Live Automation & Watchdog Logs</h2>
+        <div class="scroll" id="logsFeed" style="max-height:220px;"></div>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const CLOUD_API_URL = 'https://king-ai-agent-production.up.railway.app';
+    const API_BASE = window.location.hostname.endsWith('github.io') ? CLOUD_API_URL : window.location.origin;
+    let currentRunning = true;
+    let firstLoad = true;
+
+    function apiUrl(path) {
+      return API_BASE + path;
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.style.display = 'block';
+      setTimeout(() => { t.style.display = 'none'; }, 4200);
+    }
+
+    function setPill(id, text, cls) {
+      const el = document.getElementById(id);
+      el.textContent = text;
+      el.className = 'pill ' + cls;
+    }
+
+    function escapeHtml(s) {
+      return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    async function loadStatus() {
+      try {
+        const res = await fetch(apiUrl('/api/status'));
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        const rt = data.runtime || {};
+        const cr = data.credentials || {};
+        const st = data.settings || {};
+
+        currentRunning = !!rt.agent_running;
+        document.getElementById('activityLine').textContent =
+          `${rt.current_activity || 'Running'} • Heartbeat: ${rt.last_heartbeat || 'starting...'} • Queue: ${rt.queued_events || 0} • Server: ${API_BASE}`;
+
+        setPill('pillDaemon', currentRunning ? '24/7 Running' : 'Paused', currentRunning ? 'ok' : 'warn');
+        setPill('pillGemini', cr.gemini_configured ? 'Gemini Ready' : 'Gemini Missing', cr.gemini_configured ? 'ok' : 'off');
+        setPill('pillWA', cr.whatsapp_configured ? 'WhatsApp Live' : 'WhatsApp Test Mode', cr.whatsapp_configured ? 'ok' : 'warn');
+        setPill('pillFB', cr.facebook_configured ? 'Facebook Live' : 'Facebook Test Mode', cr.facebook_configured ? 'ok' : 'warn');
+        setPill('pillIG', cr.instagram_configured ? 'Instagram Live' : 'Instagram Test Mode', cr.instagram_configured ? 'ok' : 'warn');
+
+        const toggleBtn = document.getElementById('btnToggleAgent');
+        toggleBtn.textContent = currentRunning ? '⏹ Stop Agent' : '▶ Start 24/7 Agent';
+        toggleBtn.className = currentRunning ? 'btn btn-red' : 'btn btn-green';
+
+        document.getElementById('webhookUrlBox').textContent = `${API_BASE}/webhook/meta`;
+
+        if (firstLoad) {
+          document.getElementById('masterInstructions').value = st.master_instructions || '';
+          document.getElementById('chkWA').checked = st.auto_reply_whatsapp === '1';
+          document.getElementById('chkFB').checked = st.auto_reply_facebook === '1';
+          document.getElementById('chkIG').checked = st.auto_reply_instagram === '1';
+          document.getElementById('chkComments').checked = st.auto_reply_comments === '1';
+          document.getElementById('dailyTime').value = st.daily_video_time || '18:00';
+          document.getElementById('videoTopic').value = st.video_topic_niche || '';
+          document.getElementById('videoLang').value = st.video_language || 'en';
+          document.getElementById('videoDuration').value = st.video_duration_sec || '18';
+          document.getElementById('chkDailyVideo').checked = st.daily_video_enabled === '1';
+          document.getElementById('chkAutoIG').checked = st.auto_upload_instagram === '1';
+          document.getElementById('chkAutoFB').checked = st.auto_upload_facebook === '1';
+          document.getElementById('secPublicUrl').value = cr.public_base_url || CLOUD_API_URL;
+          firstLoad = false;
+        }
+
+        const msgHtml = (data.messages || []).map(m => `
+          <div class="msg ${m.direction === 'outgoing' ? 'out' : 'in'}">
+            <div class="msg-meta">
+              <span><b>${escapeHtml(m.platform.toUpperCase())}</b> • ${escapeHtml(m.sender_name)} (${escapeHtml(m.direction)})</span>
+              <span>${escapeHtml(m.delivery_status)} • ${escapeHtml(m.created_at)}</span>
+            </div>
+            <div>${escapeHtml(m.message_text)}</div>
+          </div>
+        `).join('') || '<p class="sub">No messages yet. Send a test message above or connect Meta webhook.</p>';
+        document.getElementById('messagesFeed').innerHTML = msgHtml;
+
+        const vidHtml = (data.videos || []).map(v => `
+          <div class="video-card">
+            <video controls preload="metadata" src="${apiUrl('/media/' + encodeURIComponent(v.filename))}"></video>
+            <div class="video-title">${escapeHtml(v.title)}</div>
+            <div class="sub" style="margin-bottom:6px;">${v.duration_sec}s • IG: <b>${escapeHtml(v.ig_status)}</b> • FB: <b>${escapeHtml(v.fb_status)}</b></div>
+            <div class="row">
+              <button class="btn btn-ghost" style="padding:6px 8px;font-size:0.78rem;" onclick="uploadVideo(${v.id}, true, false)">Upload IG</button>
+              <button class="btn btn-ghost" style="padding:6px 8px;font-size:0.78rem;" onclick="uploadVideo(${v.id}, false, true)">Upload FB</button>
+            </div>
+          </div>
+        `).join('') || '<p class="sub">No videos generated yet. Click "Generate & Auto-Upload Video Now"!</p>';
+        document.getElementById('videoGallery').innerHTML = vidHtml;
+
+        const logHtml = (data.logs || []).map(l => `
+          <div class="log-line">[${escapeHtml(l.created_at)}] <b>${escapeHtml(l.level)}</b> (${escapeHtml(l.category)}): ${escapeHtml(l.message)} ${l.details ? '— ' + escapeHtml(l.details) : ''}</div>
+        `).join('');
+        document.getElementById('logsFeed').innerHTML = logHtml;
+      } catch (err) {
+        console.error(err);
+        setPill('pillDaemon', 'Reconnecting...', 'warn');
+        document.getElementById('activityLine').textContent = `Connecting to live backend ${API_BASE}...`;
+      }
+    }
+
+    async function toggleAgent() {
+      await fetch(apiUrl('/api/agent/toggle'), {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ running: !currentRunning })
+      });
+      showToast(!currentRunning ? 'Agent started 24/7!' : 'Agent paused.');
+      loadStatus();
+    }
+
+    function fillSampleInstruction() {
+      document.getElementById('instructionInput').value =
+        'Mere WhatsApp, Facebook aur Instagram customers ko friendly Urdu aur English me reply karo. Roz subah 10:00 baje AI automation tips par video bana kar upload karo.';
+    }
+
+    async function sendInstruction() {
+      const btn = document.getElementById('btnInstruct');
+      const box = document.getElementById('instructionResult');
+      const text = document.getElementById('instructionInput').value.trim();
+      if (!text) return showToast('Please write an instruction first.');
+      btn.disabled = true; btn.textContent = 'Running AI Agent...';
+      try {
+        const res = await fetch(apiUrl('/api/instruct'), {
+          method: 'POST', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({ instruction: text })
+        });
+        const data = await res.json();
+        box.style.display = 'block';
+        box.innerHTML = `<b>Agent Response</b> (Tools: ${escapeHtml((data.tools_used || []).join(', ') || 'none')}):<br>${escapeHtml(data.reply || data.detail)}`;
+        firstLoad = true;
+        await loadStatus();
+      } finally {
+        btn.disabled = false; btn.textContent = 'Send Instruction & Execute';
+      }
+    }
+
+    async function saveBehaviorSettings() {
+      await fetch(apiUrl('/api/settings'), {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({
+          master_instructions: document.getElementById('masterInstructions').value,
+          auto_reply_whatsapp: document.getElementById('chkWA').checked,
+          auto_reply_facebook: document.getElementById('chkFB').checked,
+          auto_reply_instagram: document.getElementById('chkIG').checked,
+          auto_reply_comments: document.getElementById('chkComments').checked,
+        })
+      });
+      showToast('Behavior & auto-reply settings saved!');
+      loadStatus();
+    }
+
+    async function saveVideoSettings() {
+      await fetch(apiUrl('/api/settings'), {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({
+          daily_video_enabled: document.getElementById('chkDailyVideo').checked,
+          daily_video_time: document.getElementById('dailyTime').value,
+          video_topic_niche: document.getElementById('videoTopic').value,
+          video_language: document.getElementById('videoLang').value,
+          video_duration_sec: Number(document.getElementById('videoDuration').value || 18),
+          auto_upload_instagram: document.getElementById('chkAutoIG').checked,
+          auto_upload_facebook: document.getElementById('chkAutoFB').checked,
+        })
+      });
+      showToast('Daily video schedule saved!');
+      loadStatus();
+    }
+
+    async function generateVideoNow() {
+      const btn = document.getElementById('btnGenVideo');
+      btn.disabled = true; btn.textContent = 'Generating Video (wait ~5-15s)...';
+      try {
+        const res = await fetch(apiUrl('/api/video/generate'), {
+          method: 'POST', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({ topic: document.getElementById('videoTopic').value, upload_now: true })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Video failed');
+        showToast(`Created ${data.filename} (${data.duration_sec}s)!`);
+        await loadStatus();
+      } catch (e) {
+        showToast('Error: ' + e.message);
+      } finally {
+        btn.disabled = false; btn.textContent = '⚡ Generate & Auto-Upload Video Now';
+      }
+    }
+
+    async function uploadVideo(id, ig, fb) {
+      showToast('Uploading video #' + id + '...');
+      const res = await fetch(apiUrl(`/api/video/upload/${id}`), {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ instagram: ig, facebook: fb })
+      });
+      const data = await res.json();
+      showToast('Upload result: ' + JSON.stringify(data.results || data));
+      loadStatus();
+    }
+
+    async function simulateMessage() {
+      const btn = document.getElementById('btnSim');
+      const text = document.getElementById('simText').value.trim();
+      if (!text) return showToast('Enter a customer message to test.');
+      btn.disabled = true; btn.textContent = '...';
+      try {
+        const res = await fetch(apiUrl('/api/simulate-message'), {
+          method: 'POST', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({
+            platform: document.getElementById('simPlatform').value,
+            sender_name: document.getElementById('simSender').value || 'Customer',
+            sender_id: 'sim_' + document.getElementById('simPlatform').value,
+            message: text,
+          })
+        });
+        const data = await res.json();
+        document.getElementById('simText').value = '';
+        showToast('AI Replied: ' + (data.reply || '').slice(0, 90));
+        await loadStatus();
+      } finally {
+        btn.disabled = false; btn.textContent = 'Test Reply';
+      }
+    }
+
+    async function saveSecrets() {
+      const secrets = {
+        GEMINI_API_KEY: document.getElementById('secGemini').value,
+        META_VERIFY_TOKEN: document.getElementById('secVerify').value,
+        WHATSAPP_TOKEN: document.getElementById('secWAToken').value,
+        WHATSAPP_PHONE_NUMBER_ID: document.getElementById('secWAPhoneId').value,
+        FACEBOOK_PAGE_TOKEN: document.getElementById('secFBToken').value,
+        FACEBOOK_PAGE_ID: document.getElementById('secFBPageId').value,
+        INSTAGRAM_ACCESS_TOKEN: document.getElementById('secIGToken').value,
+        INSTAGRAM_ACCOUNT_ID: document.getElementById('secIGId').value,
+        PUBLIC_BASE_URL: document.getElementById('secPublicUrl').value,
+      };
+      await fetch(apiUrl('/api/settings'), {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ secrets, public_base_url: secrets.PUBLIC_BASE_URL })
+      });
+      showToast('Credentials saved safely!');
+      loadStatus();
+    }
+
+    loadStatus();
+    setInterval(loadStatus, 5000);
+  </script>
+</body>
+</html>
