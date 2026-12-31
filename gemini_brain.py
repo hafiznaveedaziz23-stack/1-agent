@@ -65,11 +65,13 @@ def generate_social_reply(
 ) -> str:
     """Generate a high-quality, context-aware reply for WhatsApp, Facebook, or Instagram."""
     master_instructions = get_setting("master_instructions")
+    business_knowledge = get_setting("business_knowledge")
     agent_name = get_setting("agent_name", "AI Assistant")
 
     system_prompt = (
         f"You are {agent_name}, acting autonomously as the official auto-reply agent on {platform.upper()}.\n"
         f"OWNER MASTER INSTRUCTIONS:\n{master_instructions}\n\n"
+        f"VERIFIED BUSINESS INFO / PRICES / FAQ:\n{business_knowledge}\n\n"
         "REPLY RULES:\n"
         "1. Reply naturally in the user's language (English, Urdu script, or Roman Urdu — match the customer!).\n"
         "2. Be warm, concise, human-like, and directly answer their message (under 650 chars unless detail is needed).\n"
