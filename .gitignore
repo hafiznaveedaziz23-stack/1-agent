@@ -1,0 +1,13 @@
+# Secrets & local runtime files (NEVER push .env to public GitHub)
+.env
+*.db
+*.db-shm
+*.db-wal
+*.mp4
+*.mp3
+*.wav
+*.log
+__pycache__/
+*.pyc
+.venv/
+venv/
