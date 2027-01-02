@@ -262,18 +262,29 @@
         </div>
         <label>Public HTTPS Base URL (required for Instagram Reels upload)</label>
         <input id="secPublicUrl" placeholder="https://king-ai-agent-production.up.railway.app" />
+        <div class="row" style="margin-top:8px;">
+          <div>
+            <label>Meta App ID (for Never-Expiring Token)</label>
+            <input id="secAppId" placeholder="123456789012345" />
+          </div>
+          <div>
+            <label>Meta App Secret</label>
+            <input id="secAppSecret" type="password" placeholder="App Secret from Meta Settings -> Basic" />
+          </div>
+        </div>
         <div class="row" style="margin-top:12px;">
           <button class="btn" onclick="saveSecrets()">Save Credentials Safely</button>
+          <button class="btn btn-purple" id="btnExchangeTok" onclick="exchangePermanentToken()">🔑 Convert to Permanent Page Token</button>
           <button class="btn btn-green" id="btnTestConn" onclick="testConnections()">Test Live Connections</button>
         </div>
         <div id="connTestResult" class="msg out" style="margin-top:10px; display:none;"></div>
         <details style="margin-top:10px; font-size:0.82rem; color:var(--muted);">
-          <summary style="cursor:pointer; color:var(--accent); font-weight:600;">How to connect real WhatsApp, Facebook & Instagram (3-Min Guide)</summary>
+          <summary style="cursor:pointer; color:var(--accent); font-weight:600;">How to connect real WhatsApp, Facebook & Instagram (Never-Expiring Token Guide)</summary>
           <ol style="padding-left:18px; margin:8px 0 0;">
-            <li>Open <b>developers.facebook.com</b> → Create App (Business type) → Add <b>WhatsApp</b>, <b>Messenger</b>, and <b>Instagram</b>.</li>
-            <li>Copy your <b>WhatsApp Token + Phone Number ID</b>, <b>Facebook Page Token + Page ID</b>, and <b>Instagram Token + IG Account ID</b> into the fields above and click <b>Save Credentials Safely</b>.</li>
-            <li>In Meta App → Webhooks: paste the Callback URL shown above (<code>.../webhook/meta</code>) and Verify Token <code>king_ai_verify_2026</code>, then subscribe to <code>messages</code> (WA/FB/IG), <code>feed</code> (FB comments), and <code>comments</code> (IG comments).</li>
-            <li>Click <b>Test Live Connections</b> to confirm all badges turn green!</li>
+            <li>Open <b>developers.facebook.com/tools/explorer/</b> → Select your App → Add permissions: <code>pages_show_list</code>, <code>pages_read_engagement</code>, <code>pages_manage_posts</code>, <code>pages_messaging</code>, <code>instagram_basic</code>, <code>instagram_content_publish</code>, <code>instagram_manage_messages</code>.</li>
+            <li>Click <b>Generate Access Token</b> → Paste it in <b>Facebook Page Token</b> above + enter your <b>Meta App ID</b> &amp; <b>App Secret</b> → Click <b>Convert to Permanent Page Token</b> (so it NEVER expires in 1 hour or on logout!).</li>
+            <li>Or in <b>business.facebook.com</b> → Users → <b>System Users</b> → Generate a <b>Never-Expiring System User Token</b> with your Page + Instagram + WhatsApp assets assigned.</li>
+            <li>In Meta App Webhooks, set Callback URL <code>.../webhook/meta</code> &amp; Verify Token <code>king_ai_verify_2026</code>, then click <b>Test Live Connections</b>!</li>
           </ol>
         </details>
       </div>
@@ -541,14 +552,20 @@
 
     async function saveSecrets() {
       try {
+        const fbTok = document.getElementById('secFBToken').value.trim();
+        const igTok = document.getElementById('secIGToken').value.trim();
         const secrets = {
           GEMINI_API_KEY: document.getElementById('secGemini').value,
           META_VERIFY_TOKEN: document.getElementById('secVerify').value,
+          META_APP_ID: document.getElementById('secAppId').value,
+          META_APP_SECRET: document.getElementById('secAppSecret').value,
           WHATSAPP_TOKEN: document.getElementById('secWAToken').value,
           WHATSAPP_PHONE_NUMBER_ID: document.getElementById('secWAPhoneId').value,
-          FACEBOOK_PAGE_TOKEN: document.getElementById('secFBToken').value,
+          FACEBOOK_PAGE_TOKEN: fbTok,
+          FACEBOOK_TOKEN: fbTok,
           FACEBOOK_PAGE_ID: document.getElementById('secFBPageId').value,
-          INSTAGRAM_ACCESS_TOKEN: document.getElementById('secIGToken').value,
+          INSTAGRAM_ACCESS_TOKEN: igTok,
+          INSTAGRAM_TOKEN: igTok,
           INSTAGRAM_ACCOUNT_ID: document.getElementById('secIGId').value,
           PUBLIC_BASE_URL: document.getElementById('secPublicUrl').value,
         };
@@ -561,6 +578,38 @@
         await loadStatus();
       } catch (e) {
         showToast('Error: ' + e.message);
+      }
+    }
+
+    async function exchangePermanentToken() {
+      const btn = document.getElementById('btnExchangeTok');
+      const box = document.getElementById('connTestResult');
+      const shortTok = document.getElementById('secFBToken').value.trim() || document.getElementById('secIGToken').value.trim();
+      const appId = document.getElementById('secAppId').value.trim();
+      const appSecret = document.getElementById('secAppSecret').value.trim();
+      const pageId = document.getElementById('secFBPageId').value.trim();
+      if (!shortTok || !appId || !appSecret) {
+        return showToast('Paste User Token (in FB/IG Token), Meta App ID, and Meta App Secret first.');
+      }
+      btn.disabled = true; btn.textContent = 'Converting...';
+      try {
+        const res = await fetch(apiUrl('/api/meta/exchange-token'), {
+          method: 'POST', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({ short_token: shortTok, app_id: appId, app_secret: appSecret, page_id: pageId })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Exchange failed');
+        box.style.display = 'block';
+        box.innerHTML = `✅ <b>Permanent Page Token Saved!</b> Page: ${escapeHtml(data.page_name || data.page_id || '')} ${data.instagram_username ? '• IG: @' + escapeHtml(data.instagram_username) : ''}`;
+        showToast('Converted & saved permanent Page Token!');
+        await testConnections();
+        await loadStatus();
+      } catch (e) {
+        box.style.display = 'block';
+        box.innerHTML = `⚠️ <b>Exchange Error:</b> ${escapeHtml(e.message)}`;
+        showToast('Error: ' + e.message);
+      } finally {
+        btn.disabled = false; btn.textContent = '🔑 Convert to Permanent Page Token';
       }
     }
 
