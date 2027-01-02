@@ -322,6 +322,7 @@ def _execute_agent_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
             set_setting("video_topic_niche", str(args["topic_niche"]).strip())
         if args.get("language"):
             set_setting("video_language", str(args["language"]).strip().lower())
+            set_setting("video_voice", "")
         if "auto_upload_instagram" in args:
             set_setting("auto_upload_instagram", "1" if args["auto_upload_instagram"] else "0")
         if "auto_upload_facebook" in args:
