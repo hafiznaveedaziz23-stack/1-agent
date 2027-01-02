@@ -3,6 +3,7 @@ import math
 import re
 import subprocess
 import textwrap
+import time
 import wave
 from datetime import datetime
 from pathlib import Path
@@ -18,10 +19,10 @@ HEIGHT = 1280
 FPS = 24
 
 VOICE_BY_LANG = {
-    "en": "en-US-AndrewNeural",
-    "ur": "ur-PK-AsadNeural",
-    "hi": "hi-IN-MadhurNeural",
-    "ar": "ar-SA-HamedNeural",
+    "en": ["en-US-AndrewNeural", "en-US-AriaNeural"],
+    "ur": ["ur-PK-AsadNeural", "ur-PK-UzmaNeural"],
+    "hi": ["hi-IN-MadhurNeural", "hi-IN-SwaraNeural"],
+    "ar": ["ar-SA-HamedNeural", "ar-SA-ZariyahNeural"],
 }
 
 FONT_CANDIDATES_BOLD = [
@@ -101,19 +102,30 @@ def _probe_audio_duration(ffmpeg_exe: str, audio_path: Path, fallback: float) ->
 
 def synthesize_voiceover(narration: str, language: str, voice_override: str, stem: str) -> tuple[Path, float]:
     ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
-    voice = voice_override or VOICE_BY_LANG.get(language, "en-US-AndrewNeural")
+    lang_voices = VOICE_BY_LANG.get(language, VOICE_BY_LANG["en"])
+    # Avoid forcing default English voice when user switched video language to Urdu/Hindi/Arabic
+    if voice_override and not (language != "en" and voice_override == "en-US-AndrewNeural"):
+        candidate_voices = [voice_override] + [v for v in lang_voices if v != voice_override]
+    else:
+        candidate_voices = list(lang_voices)
+
     mp3_path = DATA_DIR / f"voice_{stem}.mp3"
     clean_text = " ".join((narration or "").split()) or "Welcome to our automated daily insight."
     est_duration = max(10.0, min(45.0, len(clean_text.split()) * 0.42))
 
-    try:
-        asyncio.run(_tts_async(clean_text, voice, mp3_path))
-        if mp3_path.exists() and mp3_path.stat().st_size > 1000:
-            dur = _probe_audio_duration(ffmpeg_exe, mp3_path, est_duration)
-            return mp3_path, dur
-    except Exception as exc:
-        add_log("WARN", "video_tts", f"Edge TTS failed ({voice}), trying fallback audio", str(exc))
+    last_err = None
+    for attempt in range(3):
+        voice = candidate_voices[attempt % len(candidate_voices)]
+        try:
+            asyncio.run(_tts_async(clean_text, voice, mp3_path))
+            if mp3_path.exists() and mp3_path.stat().st_size > 1000:
+                dur = _probe_audio_duration(ffmpeg_exe, mp3_path, est_duration)
+                return mp3_path, dur
+        except Exception as exc:
+            last_err = exc
+            time.sleep(1.0)
 
+    add_log("WARN", "video_tts", f"Edge TTS failed after retries ({candidate_voices[0]}), using silent fallback", str(last_err))
     wav_path = DATA_DIR / f"voice_{stem}.wav"
     _create_silent_wav(wav_path, est_duration)
     return wav_path, est_duration
