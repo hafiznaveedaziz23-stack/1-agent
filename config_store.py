@@ -38,6 +38,14 @@ def get_env(key: str, default: str = "") -> str:
     return os.environ.get(key, default).strip()
 
 
+def get_first_env(*keys: str, default: str = "") -> str:
+    for k in keys:
+        val = os.environ.get(k, "").strip()
+        if val:
+            return val
+    return default
+
+
 DEFAULT_SETTINGS = {
     "agent_running": "1",
     "agent_name": "King AI Automation Agent",
@@ -62,7 +70,7 @@ DEFAULT_SETTINGS = {
     "timezone_offset_hours": "5",
     "video_topic_niche": "AI tips, daily motivation, smart digital business & productivity hacks",
     "video_language": "en",
-    "video_voice": "en-US-AndrewNeural",
+    "video_voice": "",
     "video_duration_sec": "18",
     "auto_upload_instagram": "1",
     "auto_upload_facebook": "1",
@@ -73,12 +81,15 @@ DEFAULT_SETTINGS = {
 SECRET_ENV_KEYS = [
     "GEMINI_API_KEY",
     "META_VERIFY_TOKEN",
+    "META_APP_ID",
     "META_APP_SECRET",
     "WHATSAPP_TOKEN",
     "WHATSAPP_PHONE_NUMBER_ID",
     "FACEBOOK_PAGE_TOKEN",
+    "FACEBOOK_TOKEN",
     "FACEBOOK_PAGE_ID",
     "INSTAGRAM_ACCESS_TOKEN",
+    "INSTAGRAM_TOKEN",
     "INSTAGRAM_ACCOUNT_ID",
     "PUBLIC_BASE_URL",
 ]
@@ -426,9 +437,12 @@ def update_env_secrets(updates: dict[str, str]) -> None:
 
 
 def get_credential_status() -> dict:
-    wa_ok = bool(get_env("WHATSAPP_TOKEN") and get_env("WHATSAPP_PHONE_NUMBER_ID"))
-    fb_ok = bool(get_env("FACEBOOK_PAGE_TOKEN") and get_env("FACEBOOK_PAGE_ID"))
-    ig_ok = bool((get_env("INSTAGRAM_ACCESS_TOKEN") or get_env("FACEBOOK_PAGE_TOKEN")) and get_env("INSTAGRAM_ACCOUNT_ID"))
+    wa_ok = bool(get_first_env("WHATSAPP_TOKEN", "WHATSAPP_ACCESS_TOKEN") and get_env("WHATSAPP_PHONE_NUMBER_ID"))
+    fb_ok = bool(get_first_env("FACEBOOK_PAGE_TOKEN", "FACEBOOK_TOKEN") and get_env("FACEBOOK_PAGE_ID"))
+    ig_ok = bool(
+        get_first_env("INSTAGRAM_ACCESS_TOKEN", "INSTAGRAM_TOKEN", "FACEBOOK_PAGE_TOKEN", "FACEBOOK_TOKEN")
+        and get_env("INSTAGRAM_ACCOUNT_ID")
+    )
     gemini_ok = bool(get_env("GEMINI_API_KEY"))
     public_url = get_env("PUBLIC_BASE_URL") or get_setting("public_base_url", "")
     return {
@@ -438,6 +452,7 @@ def get_credential_status() -> dict:
         "instagram_configured": ig_ok,
         "public_base_url": public_url,
         "meta_verify_token_set": bool(get_env("META_VERIFY_TOKEN")),
+        "meta_app_configured": bool(get_env("META_APP_ID") and get_env("META_APP_SECRET")),
     }
 
 
