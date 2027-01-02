@@ -36,7 +36,7 @@ from config_store import (
     set_setting,
     update_env_secrets,
 )
-from social_connectors import extract_meta_events, test_meta_connections, verify_meta_signature
+from social_connectors import exchange_meta_long_lived_token, extract_meta_events, test_meta_connections, verify_meta_signature
 
 
 @asynccontextmanager
@@ -102,6 +102,13 @@ class SettingsUpdateRequest(BaseModel):
     auto_upload_facebook: Optional[bool] = None
     public_base_url: Optional[str] = None
     secrets: Optional[dict[str, str]] = None
+
+
+class ExchangeTokenRequest(BaseModel):
+    short_token: str
+    app_id: str
+    app_secret: str
+    page_id: Optional[str] = ""
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -207,6 +214,8 @@ def api_update_settings(body: SettingsUpdateRequest):
     for field in str_fields:
         if data.get(field) is not None:
             set_setting(field, str(data[field]).strip())
+    if body.video_language is not None and body.video_voice is None:
+        set_setting("video_voice", "")
     if data.get("video_duration_sec") is not None:
         set_setting("video_duration_sec", str(max(8, min(60, int(data["video_duration_sec"])))))
 
@@ -224,6 +233,19 @@ def api_test_connections():
     results = test_meta_connections()
     add_log("INFO", "connections", "Tested live API connections", str(results))
     return {"ok": True, "results": results}
+
+
+@app.post("/api/meta/exchange-token")
+def api_exchange_meta_token(body: ExchangeTokenRequest):
+    res = exchange_meta_long_lived_token(
+        short_token=body.short_token,
+        app_id=body.app_id,
+        app_secret=body.app_secret,
+        page_id=body.page_id or "",
+    )
+    if not res.get("ok"):
+        raise HTTPException(status_code=400, detail=res.get("error", "Exchange failed"))
+    return res
 
 
 @app.get("/media/{filename}")
